@@ -17,6 +17,11 @@
 lab: performancelab
 lab_cloud:           # Required: set to your cloud allocation, e.g. cloud02
 
+# Required: QUADS 3+ API token (qat_...) for the ocpinventory download — used by both
+# create-inventory and scripts/generate-nodes-override.py. Generate one from your
+# QUADS profile page or via POST /api/v3/tokens/<email>/
+quads_api_token: ""
+
 cluster_type: mno
 worker_node_count:   # Required: number of bare metal worker nodes, e.g. 3
 
@@ -63,6 +68,12 @@ setup_bastion_proxy: false
 
 # Enable Minio (9000/9001), PyPI cache (9443), and Git cache (9080/9081) on the bastion
 setup_bastion_rhoai_services: true
+
+# Destination operator index from sync-operator-index.yml. mno-deploy.yml loads only
+# all.yml, so mno-post-cluster-install needs it here too (its role default,
+# redhat-operator-index, points at a working-dir that does not exist in this flow).
+# deploy_rhoai_bm.sh keeps it in sync, but can only patch a key already present.
+operator_index_name: rhoai-operator-index
 
 ################################################################################
 # OCP node vars

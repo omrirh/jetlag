@@ -43,6 +43,7 @@ except ImportError:
 SCRIPT_DIR = Path(__file__).parent.resolve()
 REPO_ROOT = SCRIPT_DIR.parent
 LAB_VARS = REPO_ROOT / "ansible" / "vars" / "lab.yml"
+ALL_VARS = REPO_ROOT / "ansible" / "vars" / "all.yml"
 
 # Role defaults for known Performance Lab hardware models.
 # Used by --init to pre-populate hw_role_hint without manual lookup.
@@ -167,13 +168,31 @@ def suggest_controlplane_adapter(bmc_addr, user, password):
 # QUADS
 # ---------------------------------------------------------------------------
 
-def fetch_quads_inventory(quads_url, cloud_id):
+def _default_quads_api_token():
+    """quads_api_token from ansible/vars/all.yml — same var create-inventory uses (QUADS 3+)."""
+    if ALL_VARS.exists():
+        with open(ALL_VARS) as f:
+            data = yaml.safe_load(f) or {}
+        return str(data.get("quads_api_token") or "")
+    return ""
+
+
+def fetch_quads_inventory(quads_url, cloud_id, api_token=""):
     url = f"{quads_url.rstrip('/')}/instack/{cloud_id}_ocpinventory.json"
+    headers = {"Authorization": f"Bearer {api_token}"} if api_token else {}
     try:
-        with urllib.request.urlopen(url, timeout=15) as resp:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=15, context=_ssl_ctx()) as resp:
             return json.loads(resp.read())
     except Exception as exc:
-        raise RuntimeError(f"Failed to fetch QUADS inventory from {url}: {exc}") from exc
+        hint = ""
+        if isinstance(exc, urllib.error.HTTPError) and exc.code == 401:
+            hint = (
+                "\n    QUADS 3+ requires an API token: set quads_api_token (qat_...) in"
+                " ansible/vars/all.yml.\n    Generate one from your QUADS profile page"
+                " or via POST /api/v3/tokens/<email>/"
+            )
+        raise RuntimeError(f"Failed to fetch QUADS inventory from {url}: {exc}{hint}") from exc
 
 
 # ---------------------------------------------------------------------------
@@ -190,7 +209,7 @@ def cmd_init(args):
         sys.exit(1)
 
     print(f"==> Fetching allocation from QUADS ({args.quads_url}, {args.cloud}) ...")
-    inventory = fetch_quads_inventory(args.quads_url, args.cloud)
+    inventory = fetch_quads_inventory(args.quads_url, args.cloud, args.quads_api_token)
     nodes = inventory["nodes"]
     print(f"    Found {len(nodes)} nodes")
 
@@ -321,7 +340,7 @@ def cmd_refresh(args):
     hw_cp_adapter = hw_cfg.get("hw_controlplane_adapter", {})
 
     print(f"==> Fetching allocation from QUADS ({args.quads_url}, {args.cloud}) ...")
-    inventory = fetch_quads_inventory(args.quads_url, args.cloud)
+    inventory = fetch_quads_inventory(args.quads_url, args.cloud, args.quads_api_token)
     nodes = inventory["nodes"]
     print(f"    Found {len(nodes)} nodes")
 
@@ -407,8 +426,8 @@ def _default_quads_url():
             data = yaml.safe_load(f)
         quads_host = data.get("labs", {}).get("performancelab", {}).get("quads", "")
         if quads_host:
-            return f"http://{quads_host}"
-    return "http://quads2.rdu3.labs.perfscale.redhat.com"
+            return f"https://{quads_host}"
+    return "https://quads2.rdu3.labs.perfscale.redhat.com"
 
 
 def main():
@@ -435,6 +454,11 @@ def main():
         "--quads-url",
         default=_default_quads_url(),
         help="QUADS base URL (default: read from ansible/vars/lab.yml)",
+    )
+    parser.add_argument(
+        "--quads-api-token",
+        default=_default_quads_api_token(),
+        help=argparse.SUPPRESS,  # set quads_api_token in all.yml rather than on the command line
     )
     parser.add_argument("--bmc-user", default="quads", help="Fallback BMC username")
     parser.add_argument("--bmc-password", default="", help="Fallback BMC password")

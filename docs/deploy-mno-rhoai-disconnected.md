@@ -67,6 +67,27 @@ fips-mode-setup --enable && reboot
 
 Set `enable_fips: false` in `all.yml` (or pass `--fips false`) if FIPS isn't needed for your deployment — either skips this entirely.
 
+### QUADS API token
+
+Performance Lab runs QUADS 3.x, which serves the allocation inventory (`/instack/<cloud>_ocpinventory.json`) only to authenticated users. Both `scripts/generate-nodes-override.py` (`--init` and `--refresh-nodes`) and Jetlag's `create-inventory` role download it, so without a token they fail with HTTP 401.
+
+1. In a browser (on VPN), sign in with your Red Hat Google account (SSO) at <https://quads2.rdu3.labs.perfscale.redhat.com/auth/login>.
+2. Open your profile page, <https://quads2.rdu3.labs.perfscale.redhat.com/auth/profile>, and create an API token. It starts with `qat_`; copy it right away.
+3. Set it in `ansible/vars/all.yml` (gitignored):
+   ```yaml
+   quads_api_token: "qat_..."
+   ```
+
+**Who can download the inventory:** only the cloud **owner**, the cloud's **cc-users**, and QUADS **admins**. Any other authenticated user gets HTTP 403. Each person uses a token generated under their own account. To let a teammate run deployments against your cloud, have them added as a cc-user of the allocation, not handed your token. You can see the owner and cc-users at `https://quads2.rdu3.labs.perfscale.redhat.com/api/v3/assignments/active/<cloud>` (no auth needed).
+
+Check the token from the bastion before running `--init`:
+
+```bash
+curl -sk -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer qat_..." \
+  https://quads2.rdu3.labs.perfscale.redhat.com/instack/<cloud>_ocpinventory.json
+# 200 = OK · 401 = token missing/invalid · 403 = your account is not owner/cc-user/admin of <cloud>
+```
+
 ### Bastion storage
 
 A full disconnected RHOAI mirror needs **~500 GB** in the bastion registry (`/opt/registry`) — more than the root filesystem on most lab bastion models — and the NFS PV exports (`/var/nfs`) grow further once RHOAI workloads run. The sample vars set `bastion_registry_disk: auto` and `bastion_nfs_disk: auto`, which makes `setup-bastion.yml` provision each onto the largest unused disk on the bastion (formatted XFS, mounted, persisted in fstab). The provisioning never writes to a disk that contains anything: only disks with no partitions, no filesystem signature, and nothing mounted are eligible, whether auto-selected or named explicitly (e.g. `bastion_registry_disk: /dev/nvme0n1`). To reuse a disk holding a disposable leftover filesystem, clear it manually first with `wipefs -a <device>`. Set the vars to `""` to skip provisioning — only advisable if the root filesystem has ≥600 GB free.
@@ -76,6 +97,7 @@ A full disconnected RHOAI mirror needs **~500 GB** in the bastion registry (`/op
 | Credential | Used for | How to obtain |
 |------------|----------|---------------|
 | `pull-secret.txt` | Pulling from `registry.redhat.io` and `quay.io` | Download from [console.redhat.com/openshift/downloads](https://console.redhat.com/openshift/downloads) |
+| `quads_api_token` in `all.yml` | Downloading `<cloud>_ocpinventory.json` from QUADS 3+ (`generate-nodes-override.py` and `create-inventory`) — HTTP 401 without it | A `qat_…` token from your [QUADS profile page](https://quads2.rdu3.labs.perfscale.redhat.com/auth/profile) — see [QUADS API token](#quads-api-token) |
 | `GITLAB_TOKEN` env var | Cloning `disconnected-imageset` and `disconnected-s3` repos at deploy time | Internal GitLab token with read access |
 | `quay.io/rhoai` access | RHOAI FBC fragment image | Private registry — requires a RHOAI-specific token; contact the RHOAI team |
 | AWS credentials | S3 → Minio mirroring (`--s3-mirror-config`) | AWS IAM credentials with S3 read access |
@@ -110,7 +132,8 @@ cp /path/to/pull-secret.txt .
 
 # 2. Create the vars file from the RHOAI-specific template
 cp ansible/vars/all.rhoai-disconnected-bm.sample.yml ansible/vars/all.yml
-# Edit all.yml: set lab_cloud (e.g. cloud02) and worker_node_count
+# Edit all.yml: set lab_cloud (e.g. cloud02), worker_node_count, and quads_api_token
+# (see "QUADS API token" under Prerequisites)
 
 # 3. First-time hardware detection (generates hw-config.yml and nodes-override.json)
 python3 scripts/generate-nodes-override.py --init --cloud <cloud-id>
@@ -137,12 +160,13 @@ Create it from the pre-filled RHOAI template:
 cp ansible/vars/all.rhoai-disconnected-bm.sample.yml ansible/vars/all.yml
 ```
 
-Then fill in the two required fields:
+Then fill in the three required fields:
 
 | Field | Description |
 |-------|-------------|
 | `lab_cloud` | Cloud allocation ID, e.g. `cloud02` |
 | `worker_node_count` | Number of bare metal worker nodes, e.g. `3` |
+| `quads_api_token` | Your QUADS 3.x API token (`qat_…`) — see [QUADS API token](#quads-api-token) |
 
 Key settings already pre-filled in the template:
 
@@ -298,7 +322,7 @@ Re-queries Redfish for current MACs and rewrites `nodes-override.json` before th
 |----------|-------------|
 | `--gpu-operator nvidia` | *(step 7b)* Install NFD + NVIDIA GPU operator via `ods-ci/gpu_deploy.sh`. Requires the `nvidia-operator` imageset to be mirrored (pass alongside `--rhoai-fbc-image`). |
 | `--s3-mirror-config CONFIG[,CONFIG…]` | *(step 7a)* Mirror one or more AWS S3 bucket configs into bastion Minio. CONFIG is the basename of a file under `disconnected-s3/configs/`. Requires `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in `credentials.env`. |
-| `--s3-repo URL` | Override the `disconnected-s3` Git URL (required when `--s3-mirror-config` is set; default repo is internal GitLab). |
+| `--s3-repo URL` | `disconnected-s3` Git URL — required when `--s3-mirror-config` is set (no default): `https://gitlab.cee.redhat.com/ods/disconnected-s3.git`. |
 | `--rhoai-update-channel CHANNEL` | *(step 7c)* Install-side OLM subscription channel (e.g. `stable-3.4`, `beta`). Passed to `./install-operator.sh rhods-operator <channel>` inside olminstall. Also **triggers** step 7c — omitting this flag skips RHOAI installation entirely even if the mirror is complete. Typically matches `--rhoai-channel`. Use alone with `--resume` to install RHOAI on a cluster whose mirror is already done: `./deploy_rhoai_bm.sh <cloud> --resume --rhoai-update-channel stable-3.4`. |
 | `--rhoai-catalog-source NAME` | CatalogSource name for RHOAI subscription (default: `rhoai-catalog-dev`). |
 | `--olminstall-repo URL` | Override the `olminstall` Git URL (default: internal GitLab; the repo is public and cloned with `http.sslVerify=false`). |
