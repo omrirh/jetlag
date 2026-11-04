@@ -1162,6 +1162,12 @@ install_rhoai() {
 		fi
 	fi
 
+	# olminstall scripts (e.g. create-route.sh: `yq e -i`) need mikefarah's Go yq,
+	# but the activated .ansible venv puts the Python yq first on PATH. Prefer
+	# ${GO_YQ}'s dir for olminstall only, and restore PATH afterwards (step 7's
+	# fallback deliberately uses the Python yq).
+	local _saved_path="${PATH}"
+	export PATH="$(dirname "${GO_YQ}"):${PATH}"
 	cd "${_olminstall_dir}"
 
 	# Helper: give OLM time to create pods, then repair any corrupt blobs
@@ -1188,6 +1194,7 @@ install_rhoai() {
 	_install_op_with_repair mariadb-operator
 
 	cd - > /dev/null
+	export PATH="${_saved_path}"
 }
 
 # Step 11: Append bastion CA certs to DSCI spec.trustedCABundle.customCABundle
