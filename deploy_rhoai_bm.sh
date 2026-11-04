@@ -263,9 +263,10 @@ if [[ -n "${RHOAI_FBC_IMAGE}" ]]; then
 	# for the full impact assessment). "Allowed" means: cannot be fixed by
 	# re-running the mirror, and must not block cluster deployment — NOT that the
 	# images are unneeded:
-	# - rhaii/vllm-*: bundle references digests deleted upstream (FBC defect —
-	#   would fail on connected clusters too; llm-d tests use their own vllm images)
-	# - odh-operator-bundle: knock-on skip; validated later by 7c rhods CSV check
+	# rhaii/* images are deliberately NOT tolerated: KServe/LLMInferenceService
+	# serve with them (kserve-parameters ConfigMap). Pre-GA FBCs reference
+	# rhaii digests that only exist on registry.stage.redhat.io, so step 5 must
+	# fail until stage credentials and the rhaii redirect are in place (J-18).
 	# - nvidia/gpu-operator-bundle: missing upstream .sig; validated later by 7b —
 	#   if 7b fails, mirror it manually with --remove-signatures
 	# - mariadb / context deadline exceeded / unexpected EOF: transient network
@@ -275,8 +276,6 @@ if [[ -n "${RHOAI_FBC_IMAGE}" ]]; then
 	#   validated later — if serverless-operator install/use breaks, mirror the
 	#   bundle + kn-serving-autoscaler-hpa-rhel9 manually and re-run step 5
 	"${GO_YQ}" e -i '.allowed_mirror_failure_patterns = [
-		"registry\.redhat\.io/rhaii/vllm-",
-		"rhoai/odh-operator-bundle",
 		"nvidia/gpu-operator-bundle",
 		"docker-registry1\.mariadb\.com",
 		"context deadline exceeded",

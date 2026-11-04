@@ -119,12 +119,9 @@ on every resume, `rhoai-catalog-dev` was never created, and step 10 failed with
 
 ## Expected mirror errors — do not chase
 
-At RHOAI 3.5 / 763 images, ≥753 copied is a healthy run. Known-benign failures (enforced
-automatically via `allowed_mirror_failure_patterns`, not just operator judgment):
+Known-benign failures (enforced automatically via `allowed_mirror_failure_patterns`, not
+just operator judgment):
 
-- `rhaii/vllm-{cpu,cuda,gaudi,rocm,spyre}-rhel9` — `manifest unknown`: digests referenced
-  by the rhods-operator bundle **do not exist upstream** (stale FBC refs). Unfixable
-  locally. Knock-on: `rhoai/odh-operator-bundle` "skipped because related image failed".
 - `nvidia/gpu-operator-bundle` — missing `.sig` on registry.connect.redhat.com.
 - `mariadb:10.11.8` — upstream registry rate limit (transient; usually clears on re-run).
 - `context deadline exceeded` writing blobs — transient; delta re-run completes them.
@@ -139,6 +136,17 @@ automatically via `allowed_mirror_failure_patterns`, not just operator judgment)
   and re-run step 5.
 
 Anything OUTSIDE this list is a real regression — investigate before proceeding.
+
+**NOT benign, never allow-list: `registry.redhat.io/rhaii/*` → `manifest unknown`** (e.g.
+`vllm-*-rhel9`, `model-opt-cuda-rhel9`, plus the knock-on `rhoai/odh-operator-bundle`
+"skipped because related image failed"). These were wrongly allow-listed as "stale FBC refs"
+until 2026-11-04. They are the KServe/LLMInferenceService serving images; a pre-GA FBC
+pins digests that exist only on `registry.stage.redhat.io/rhaii`. If they are skipped, every
+llmisvc pod ends up in `ImagePullBackOff ... manifest unknown`. Fix (J-18): add a stage
+auth entry to the bastion pull secret, redirect `registry.redhat.io/rhaii` (plus
+`rhaii-early-access` and `rhaii-fast`) to stage for oc-mirror (the imageset repo's
+`imagesets/v2/rhoai-ci/registries.conf` has the mapping), re-run step 5, and apply the
+resulting IDMS.
 
 ## Failure playbook (verified signatures)
 
