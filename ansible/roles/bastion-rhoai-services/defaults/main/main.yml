@@ -2,7 +2,10 @@
 # bastion-rhoai-services default vars
 
 # Minio
-minio_image: quay.io/minio/minio:latest
+# quay.io/minio/minio is no longer publicly pullable (unauthorized on every
+# tag) — use Chainguard's rebuild. It runs as UID 65532 by default, so the
+# container task forces user 0 to keep the root-owned bind mounts writable.
+minio_image: cgr.dev/chainguard/minio:latest
 minio_username: minioadmin
 minio_password: minioadmin
 minio_data_dir: /opt/minio/data

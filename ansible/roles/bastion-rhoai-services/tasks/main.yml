@@ -30,6 +30,7 @@
   containers.podman.podman_container:
     name: minio
     image: "{{ minio_image }}"
+    user: "0"
     state: started
     recreate: true
     command: server /data --certs-dir /certs --console-address :{{ minio_port_console }}

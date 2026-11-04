@@ -227,7 +227,8 @@
 # dl.min.io no longer serves the OSS `mc` binary — MinIO archived the
 # open-source mc/server/KES projects and every release path (including
 # pinned historical versions) now returns 410 Gone. Extract the binary from
-# the still-published quay.io/minio/mc container image instead.
+# a container image instead (minio_client_image; quay.io/minio/mc is no
+# longer publicly pullable, so the default is Chainguard's minio-client).
 - name: Install minio client (mc) from container image
   when: not mc_stat.stat.exists
   block:
