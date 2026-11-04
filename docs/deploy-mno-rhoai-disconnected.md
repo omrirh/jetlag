@@ -96,7 +96,7 @@ A full disconnected RHOAI mirror needs **~500 GB** in the bastion registry (`/op
 
 | Credential | Used for | How to obtain |
 |------------|----------|---------------|
-| `pull-secret.txt` | Pulling from `registry.redhat.io` and `quay.io` | Download from [console.redhat.com/openshift/downloads](https://console.redhat.com/openshift/downloads) |
+| `pull-secret.txt` | Pulling from `registry.redhat.io` and `quay.io`; for a pre-GA RHOAI FBC also `registry.stage.redhat.io` (the `rhaii` vLLM serving images) | Download from [console.redhat.com/openshift/downloads](https://console.redhat.com/openshift/downloads), then add a `registry.stage.redhat.io` auth entry (Customer Portal stage credentials) |
 | `quads_api_token` in `all.yml` | Downloading `<cloud>_ocpinventory.json` from QUADS 3+ (`generate-nodes-override.py` and `create-inventory`) — HTTP 401 without it | A `qat_…` token from your [QUADS profile page](https://quads2.rdu3.labs.perfscale.redhat.com/auth/profile) — see [QUADS API token](#quads-api-token) |
 | `GITLAB_TOKEN` env var | Cloning `disconnected-imageset` and `disconnected-s3` repos at deploy time | Internal GitLab token with read access |
 | `quay.io/rhoai` access | RHOAI FBC fragment image | Private registry — requires a RHOAI-specific token; contact the RHOAI team |
@@ -213,7 +213,7 @@ Passing `--rhoai-fbc-image` to `deploy_rhoai_bm.sh` triggers the full disconnect
    - `imagesets/v2/dependent-operators/` — operator bundle images
    - `imagesets/v2/custom-images/` — custom/test images
 4. **Set `operator_index_tag`** — derived from `--ocp-version` (e.g. `latest-4.19` → `v4.19`) so the tag filter for CatalogSource generation matches the mirrored content. `operator_index_name` and `operator_index_tag` are also copied into `all.yml`, because step 6 (`mno-deploy.yml`) loads only `all.yml`. Without that, `mno-post-cluster-install` falls back to the role default `v4.19` and looks for `idms-oc-mirror-v4.19.yaml` and CatalogSource names that were never generated.
-5. **Enable `sync_rhoai_registries_conf`** — writes `/etc/containers/registries.conf.d/rhoai.conf` on the bastion so `oc-mirror` resolves `registry.redhat.io/rhoai → quay.io/rhoai`.
+5. **Enable `sync_rhoai_registries_conf`** — writes `/etc/containers/registries.conf.d/rhoai.conf` on the bastion so `oc-mirror` resolves `registry.redhat.io/rhoai → quay.io/rhoai` and `registry.redhat.io/rhaii{,-early-access,-fast} → registry.stage.redhat.io/…` (same mapping as the imageset repo's `rhoai-ci/registries.conf`). The redirect falls back to production when an image is not on stage.
 
 ---
 
@@ -456,6 +456,6 @@ ssh -L 8080:localhost:8080 root@<bastion-fqdn>
 
 2. **Node ordering in allocation** — GPU nodes intended as workers may appear early in the QUADS allocation JSON. Use `--refresh-nodes` or the manual override flow described in [Node & Hardware Configuration](#node--hardware-configuration).
 
-3. **Pre-GA `rhaii` images need stage registry credentials** — A pre-GA RHOAI FBC references `registry.redhat.io/rhaii/*` images (`vllm-{cuda,rocm,gaudi,spyre,cpu}-rhel9`, `vllm-omni-cuda-rhel9`, `model-opt-cuda-rhel9`) that are only published on `registry.stage.redhat.io/rhaii` until GA. On production they return `manifest unknown`. These are the serving images that `LLMInferenceService`/KServe deploys (through the `kserve-parameters` ConfigMap), so they **are** required for model serving. Mirroring them needs a `registry.stage.redhat.io` entry in the bastion pull secret plus a `registry.redhat.io/rhaii → registry.stage.redhat.io/rhaii` redirect for oc-mirror (J-18 in `jetlag_todos.md`). Until then, step 5 fails on them; do not add them to `allowed_mirror_failure_patterns`.
+3. **Pre-GA `rhaii` images need stage registry credentials** — A pre-GA RHOAI FBC references `registry.redhat.io/rhaii/*` images (`vllm-{cuda,rocm,gaudi,spyre,cpu}-rhel9`, `vllm-omni-cuda-rhel9`, `model-opt-cuda-rhel9`) that are only published on `registry.stage.redhat.io/rhaii` until GA. On production they return `manifest unknown`. These are the serving images that `LLMInferenceService`/KServe deploys (through the `kserve-parameters` ConfigMap), so they **are** required for model serving. The redirect is written by `sync_rhoai_registries_conf` (step 5). The credentials must be in `pull-secret.txt` **before step 3**, which builds `/opt/registry/pull-secret-bastion.txt` from it; on a `--resume` past step 3, add the entry to that file as well. Without the credentials step 5 fails on these images. Do not add them to `allowed_mirror_failure_patterns`.
 
 4. **MinIO images come from Chainguard** — `quay.io/minio/minio` and `quay.io/minio/mc` return `unauthorized` for every tag. The bastion now uses `cgr.dev/chainguard/minio` (`minio_image`) and `cgr.dev/chainguard/minio-client` (`minio_client_image`). The Chainguard MinIO server runs as UID 65532 by default, so the `minio` container is started with `user: "0"` to keep the root-owned `/opt/minio` bind mounts writable. The separate upstream `bastion-minio` role ([bastion-minio.md](bastion-minio.md)) still uses its own pinned `quay.io/minio/minio` tag.

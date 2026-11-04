@@ -10,6 +10,11 @@
   - "{{ sync_path }}/operators"
   - "{{ sync_path }}/operators/{{ operator_index_name }}"
 
+# Mirrors disconnected-imageset's imagesets/v2/rhoai-ci/registries.conf. Pre-GA
+# FBCs pin rhaii/* digests (KServe/llm-d vLLM serving images) that exist only on
+# registry.stage.redhat.io until GA; without these redirects oc-mirror asks
+# production and gets "manifest unknown". Pulling from stage needs a
+# registry.stage.redhat.io entry in pull-secret.txt.
 - name: Write rhoai registries.conf.d entry for oc-mirror registry resolution
   copy:
     dest: /etc/containers/registries.conf.d/rhoai.conf
@@ -18,6 +23,21 @@
       location="registry.redhat.io/rhoai"
       [[registry.mirror]]
       location="quay.io/rhoai"
+
+      [[registry]]
+      location="registry.redhat.io/rhaii"
+      [[registry.mirror]]
+      location="registry.stage.redhat.io/rhaii"
+
+      [[registry]]
+      location="registry.redhat.io/rhaii-early-access"
+      [[registry.mirror]]
+      location="registry.stage.redhat.io/rhaii-early-access"
+
+      [[registry]]
+      location="registry.redhat.io/rhaii-fast"
+      [[registry.mirror]]
+      location="registry.stage.redhat.io/rhaii-fast"
   when: sync_rhoai_registries_conf | bool
 
 - name: Create ImageSetConfiguration
