@@ -98,7 +98,11 @@ AI UI via `ssh -L 8080:localhost:8080 root@<bastion-fqdn>` → http://localhost:
 
 Skip conditions (see doc for full table): step 2 = inventory **file exists**; step 3 =
 registry **port answers**; steps 4/5 = marker files `.sync-ocp-done`/`.sync-operators-done`;
-step 6 = `/root/mno/kubeconfig` exists. Consequences:
+step 6 = `/root/mno/kubeconfig` exists; step 7 = IDMS `idms-operator-0` exists **and**
+(when an RHOAI channel/FBC is requested) CatalogSource `rhoai-catalog-dev` exists. Step 6's
+post-install also applies the IDMS, so before 2026-11-04 an IDMS-only check skipped step 7
+on every resume, `rhoai-catalog-dev` was never created, and step 10 failed with
+`installPlan with csv 'rhods-operator' was not found`. Consequences:
 
 - Changing node data (`hw-config.yml`, allocation) does NOT invalidate step 2 —
   `rm ansible/inventory/<cloud>.local` to force regeneration.
@@ -196,6 +200,25 @@ time sink; diagnose in this order (~10 min, no reboots):
    ./deploy_rhoai_bm.sh <cloud> --resume --refresh-nodes <same flags...>
    ```
    Success signal: hosts register within ~5 min of power-cycle.
+
+**Step 3 fails on `podman pull ... quay.io/minio/mc:latest` (or `quay.io/minio/minio`) with
+`unauthorized`** — MinIO stopped publishing public images. The defaults now point at
+`cgr.dev/chainguard/minio-client` / `cgr.dev/chainguard/minio` (the server runs as
+`user: "0"` for the root-owned bind mounts). If you hit this, the checkout is older than
+2026-11-04.
+
+**Post-install (step 6) fails with `'install_performance_addon_operator' is undefined`** —
+a fork-side "restore" of the PAO tasks that upstream removed on purpose (#830, 3fe9c0c).
+Reverted on 2026-11-04. Don't bring the PAO tasks back after a rebase.
+
+**Step 6 post-install looks for `idms-oc-mirror-v4.19.yaml` / `cs-...-v4-19` on a non-4.19
+cluster** — `operator_index_tag` did not reach `all.yml`, so the role default `v4.19` was
+used. `deploy_rhoai_bm.sh` now copies it there (next to `operator_index_name`). Check with
+`grep operator_index ansible/vars/all.yml`.
+
+**Step 10 olminstall fails with `yq: -i/--in-place can only be used with -y/-Y/-t/-T/-x`**
+— the Python yq from the `.ansible` venv was used instead of the Go yq. `install_rhoai()`
+now puts `${GO_YQ}`'s directory first on PATH for olminstall only.
 
 **Step 5 playbook failed and mirror log shows errors NOT in the known-benign list** —
 that's the only case requiring manual intervention now (the benign set is tolerated
