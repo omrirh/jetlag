@@ -114,9 +114,15 @@ check_step_done() {
 		[[ -f "${MNO_DIR}/kubeconfig" ]]
 		;;
 	7)
-		# IDMS applied and MCP rollout done: idms-operator-0 exists on the cluster
+		# IDMS applied and MCP rollout done: idms-operator-0 exists on the cluster.
+		# When RHOAI is requested, step 7 also creates the rhoai-catalog-dev
+		# CatalogSource alias that olminstall subscribes to — require it too, so
+		# IDMS applied by another path (e.g. mno-post-cluster-install) can't skip it.
 		KUBECONFIG="${MNO_DIR}/kubeconfig" \
-			oc get imagedigestmirrorset idms-operator-0 &>/dev/null 2>&1
+			oc get imagedigestmirrorset idms-operator-0 &>/dev/null 2>&1 \
+		&& { [[ -z "${RHOAI_UPDATE_CHANNEL}${RHOAI_FBC_IMAGE}" ]] \
+			|| KUBECONFIG="${MNO_DIR}/kubeconfig" \
+				oc get catalogsource rhoai-catalog-dev -n openshift-marketplace &>/dev/null 2>&1; }
 		;;
 	9)
 		KUBECONFIG="${MNO_DIR}/kubeconfig" \

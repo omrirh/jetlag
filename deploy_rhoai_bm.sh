@@ -285,11 +285,19 @@ if [[ -n "${RHOAI_FBC_IMAGE}" ]]; then
 	]' "${SYNC_OP_VARS}"
 
 	# mno-deploy.yml (step 6) loads only all.yml, so mirror operator_index_name
-	# there too — otherwise mno-post-cluster-install falls back to the role
-	# default (redhat-operator-index) and applies cluster-resources from a
-	# working-dir that does not exist.
+	# and operator_index_tag there too — otherwise mno-post-cluster-install
+	# falls back to the role defaults (redhat-operator-index / v4.19) and
+	# applies cluster-resources (e.g. idms-oc-mirror-<tag>.yaml) that do not exist.
 	_op_idx=$(grep -m1 '^operator_index_name:' "${SYNC_OP_VARS}" | awk '{print $2}' | tr -d '"')
 	[[ -n "${_op_idx}" ]] && patch_yaml_scalar "$ALL_VARS" "operator_index_name" "${_op_idx}"
+	_op_tag=$(grep -m1 '^operator_index_tag:' "${SYNC_OP_VARS}" | awk '{print $2}' | tr -d '"')
+	if [[ -n "${_op_tag}" ]]; then
+		if grep -q '^operator_index_tag:' "$ALL_VARS"; then
+			patch_yaml_scalar "$ALL_VARS" "operator_index_tag" "${_op_tag}"
+		else
+			echo "operator_index_tag: ${_op_tag}" >> "$ALL_VARS"
+		fi
+	fi
 fi
 
 if ! should_skip 5 "Sync operator index + additional images to bastion registry"; then
