@@ -13,7 +13,8 @@
 operator_index_name: rhoai-operator-index
 operator_index_tag: v4.19
 
-# Required so oc-mirror resolves registry.redhat.io/rhoai → quay.io/rhoai.
+# Required so oc-mirror resolves registry.redhat.io/rhoai → quay.io/rhoai
+# (and registry.redhat.io/rhaii* → registry.stage.redhat.io; needs stage creds in pull-secret.txt).
 # Auto-set to true by deploy.sh when --rhoai-fbc-image is provided.
 sync_rhoai_registries_conf: true
 

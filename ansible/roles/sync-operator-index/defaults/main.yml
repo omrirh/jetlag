@@ -102,7 +102,8 @@ catalogs_to_sync:
 additional_images: []
 extra_images: []
 
-# When true, writes a registries.conf.d entry that mirrors registry.redhat.io/rhoai → quay.io/rhoai.
+# When true, writes a registries.conf.d entry that mirrors registry.redhat.io/rhoai → quay.io/rhoai
+# and registry.redhat.io/rhaii{,-early-access,-fast} → registry.stage.redhat.io (pre-GA serving images).
 # Required for oc-mirror to resolve RHOAI images pulled via the FBC fragment catalog.
 sync_rhoai_registries_conf: false
 
