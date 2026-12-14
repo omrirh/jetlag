@@ -1167,6 +1167,20 @@ install_rhoai() {
 	# ${GO_YQ}'s dir for olminstall only, and restore PATH afterwards (step 7's
 	# fallback deliberately uses the Python yq).
 	local _saved_path="${PATH}"
+
+	# olminstall hardcodes each dependency operator's Subscription channel
+	# (e.g. kueue-operator: stable-v1.4), but disconnected-imageset mirrors
+	# whatever channel it pins per OCP version (kueue: stable-v1.5 for 4.19+,
+	# RHAI-111041). A channel that wasn't mirrored doesn't fail; the
+	# Subscription hangs on "Waiting for installPlan" until olminstall's
+	# retry budget runs out. Use the channel step 5 actually mirrored instead.
+	# Resolved before the cd below, because SYNC_OP_VARS is repo-relative.
+	local _kueue_channel
+	_kueue_channel=$("${GO_YQ}" '.catalogs_to_sync[].packages[] | select(.name == "kueue-operator") | .defaultChannel' \
+		"${SYNC_OP_VARS}" 2>/dev/null | head -1)
+	[[ "${_kueue_channel}" == "null" ]] && _kueue_channel=""
+	echo "      kueue-operator channel: ${_kueue_channel:-<olminstall default>}"
+
 	export PATH="$(dirname "${GO_YQ}"):${PATH}"
 	cd "${_olminstall_dir}"
 
@@ -1178,7 +1192,7 @@ install_rhoai() {
 	}
 
 	_install_op_with_repair servicemeshoperator3
-	_install_op_with_repair kueue-operator
+	_install_op_with_repair kueue-operator ${_kueue_channel:+"${_kueue_channel}"}
 	_install_op_with_repair leader-worker-set
 	_install_op_with_repair jobset-operator
 	_install_op_with_repair rhcl-operator
