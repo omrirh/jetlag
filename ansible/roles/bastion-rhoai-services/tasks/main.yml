@@ -59,6 +59,25 @@
     state: directory
     mode: "0755"
 
+- name: PyPI cache - Check bastion FIPS mode
+  slurp:
+    src: /proc/sys/crypto/fips_enabled
+  register: pypi_cache_host_fips
+  failed_when: false
+
+- name: PyPI cache - Decide whether to mask FIPS for the container
+  set_fact:
+    pypi_cache_mask_fips: >-
+      {{ (pypi_cache_disable_fips_in_container | bool)
+         and (pypi_cache_host_fips.content | default('MA==') | b64decode | trim == '1') }}
+
+- name: PyPI cache - Write fips_enabled=0 overlay
+  copy:
+    dest: /opt/pypi-cache/fips_enabled
+    content: "0\n"
+    mode: "0444"
+  when: pypi_cache_mask_fips | bool
+
 - name: PyPI cache - Pull and start container
   containers.podman.podman_container:
     name: pypi-cache
@@ -69,6 +88,7 @@
       - "{{ pypi_cache_port }}:{{ pypi_cache_container_port }}"
     env:
       DEVPI_HOSTNAME: "{{ inventory_hostname }}"
+    volume: "{{ ['/opt/pypi-cache/fips_enabled:/proc/sys/crypto/fips_enabled:ro,Z'] if pypi_cache_mask_fips | bool else [] }}"
 
 - name: PyPI cache - Enable linger for rootless persistence
   # Required so container survives logout: https://github.com/containers/podman/blob/main/troubleshooting.md#21

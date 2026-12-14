@@ -17,6 +17,12 @@ minio_port_console: 9001
 pypi_cache_image: quay.io/modh/ods-ci-pypi-cache:latest
 pypi_cache_port: 9443
 pypi_cache_container_port: 8443
+# devpi-server uses MD5, which OpenSSL refuses when the container inherits the
+# bastion's FIPS mode ("ValueError: [digital envelope routines] unsupported"),
+# so the cache never starts. When the bastion kernel is in FIPS mode, mask
+# /proc/sys/crypto/fips_enabled with "0" for this container only. The bastion
+# and the cluster stay in FIPS mode; this test-only cache does not.
+pypi_cache_disable_fips_in_container: true
 
 # Git cache (ods-ci-git-cache)
 git_cache_image: quay.io/modh/ods-ci-git-cache:latest
