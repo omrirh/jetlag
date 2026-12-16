@@ -21,6 +21,7 @@ This document describes how this Jetlag fork is adapted for deploying a **discon
   - [Usage](#usage)
   - [CLI Arguments](#cli-arguments)
   - [Steps](#steps)
+  - [RHOAI install sequence (step 7c)](#rhoai-install-sequence-step-7c)
   - [Resume Logic](#resume-logic)
   - [Image Sync Tracking](#image-sync-tracking)
   - [Deployment Outputs](#deployment-outputs)
@@ -347,6 +348,33 @@ Re-queries Redfish for current MACs and rewrites `nodes-override.json` before th
 | 7b | *(opt)* Install NFD + NVIDIA GPU operator (`--gpu-operator nvidia`) |
 | 7c | *(opt)* Install full RHOAI 3.x stack via olminstall (`--rhoai-update-channel`) |
 | 7d | *(opt)* Append bastion CA certs to DSCI `spec.trustedCABundle` (`--add-custom-ca-bundles`) |
+
+### RHOAI install sequence (step 7c)
+
+Step 7c runs `install_rhoai()` in `deploy_rhoai_bm_utils.sh`. Its operator list is a **hand-copied translation** of `installRHOAI()` (the RHOAI 3 branch) in the Jenkins shared library, `gitlab.cee.redhat.com/ods/jenkins`, file `vars/disconnectedCluster.groovy`. Each step runs olminstall's own scripts, and olminstall is cloned fresh on every run, so script *content* stays current. The *list and order* of steps do not: when Jenkins adds an operator, we have to add it here by hand.
+
+If we miss one, nothing fails at deploy time; the e2e tests that need it fail later. Example: on cloud39 (2026-12) `agent-sandbox-operator` was missing, `agents.x-k8s.io` was not served, and the OpenShell / Agent Ops suite failed its preflight.
+
+Last compared against groovy `e8b2cd9` (2026-12-10):
+
+| Jenkins pipeline | Ours | Status |
+|---|---|---|
+| servicemesh3 → kueue → LWS → jobset → RHCL → cert-manager | same order (kueue on the channel step 5 mirrored) | aligned |
+| `agent-sandbox-operator` (Red Hat Build of Agent Sandbox, needed by OpenShell; RHAI-57186), right after cert-manager | same | aligned (added 2026-12-16) |
+| `configure-disconnected-rhcl`, `configure-maas-gateway`, `configure-llmd-gateway`, `configure-maas-postgres` | same | aligned |
+| Observability stack (cluster-observability, opentelemetry, tempo), only when `ENABLE_NEW_OBSERVABILITY_STACK` is set (the RHOAI v3 nightly sets it) | only with `--enable-observability-stack` (off by default) | aligned (opt-in, added 2026-12-16) |
+| CMA → rhods → `create-dsc` → `create-route` (if no dashboard route) → mariadb | same (`create-route.sh \|\| true` has the same effect) | aligned |
+
+**Before a new deployment campaign**, compare the `sh "./..."` lines of the current `installRHOAI()` with this table and with `install_rhoai()`. For any new operator, also check that it is mirrored: the step-5 package list comes from the `disconnected-imageset` repo (`imagesets/v2/dependent-operators/isc-v4.XX.yaml.template`). An operator that is not mirrored does not error; its Subscription waits on "Waiting for installPlan" until olminstall gives up.
+
+To add a missing operator to an existing cluster without a full re-run:
+
+```bash
+cd /tmp/olminstall   # cloned by step 7c
+export KUBECONFIG=/root/mno/kubeconfig MIRROR_REGISTRY="$(hostname -f):5000"
+export PATH="/usr/local/bin:$PATH"   # Go yq first; olminstall needs it
+./install-operator.sh <operator-name>  # e.g. agent-sandbox-operator
+```
 
 ### Resume Logic
 

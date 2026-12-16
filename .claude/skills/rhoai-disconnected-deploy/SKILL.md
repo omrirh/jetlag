@@ -50,7 +50,10 @@ Read this before modifying anything; each group is a semantic unit with its own 
    auto-propagates (olminstall is cloned fresh each run) but the *orchestration sequence*
    does not. Before a new deployment campaign, diff our operator/configure call sequence
    against the groovy's `sh "./..."` lines and port any added/removed/reordered steps
-   (last verified aligned: 2026-12-16 against groovy e8b2cd9, 2026-12-10: added agent-sandbox-operator and the optional observability stack, `--enable-observability-stack`).
+   (last verified aligned: 2026-12-16 against groovy e8b2cd9, 2026-12-10). The current
+   side-by-side table is in the doc, section "RHOAI install sequence (step 7c)"; update it
+   whenever you re-check. A missed operator fails only later, in e2e tests: on cloud39
+   (2026-12) a missing `agent-sandbox-operator` broke the OpenShell / Agent Ops suite.
 
 ## Canonical command
 
