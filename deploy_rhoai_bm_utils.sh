@@ -53,6 +53,10 @@ Post-install options (steps 8-11, run after cluster is up):
   --olminstall-repo URL     Override olminstall clone URL (default: internal GitLab).
   --add-custom-ca-bundles   Append bastion CA certs (registry, Minio, PyPI, Git) to
                             DSCI spec.trustedCABundle.customCABundle (step 11).
+  --enable-observability-stack
+                            With --rhoai-update-channel: also install the cluster
+                            observability, OpenTelemetry and Tempo operators (step 10),
+                            as the Jenkins RHOAI v3 nightly does.
   --cleanup-rhoai           Run olminstall cleanup.sh -t operator before step 10.
   --skip-image-repair       Skip the preflight registry blob repair scan (steps 9-10).
                             Use when re-deploying a different RHOAI version on the
@@ -1197,10 +1201,20 @@ install_rhoai() {
 	_install_op_with_repair jobset-operator
 	_install_op_with_repair rhcl-operator
 	_install_op_with_repair cert-manager-operator
+	# Red Hat Build of Agent Sandbox: serves agents.x-k8s.io, required by OpenShell
+	# (RHAI-57186). Same position as in Jenkins installRHOAI().
+	_install_op_with_repair agent-sandbox-operator
 	./configure-disconnected-rhcl.sh
 	./configure-maas-gateway.sh
 	./configure-llmd-gateway.sh
 	./configure-maas-postgres.sh
+	# Optional, as in Jenkins (ENABLE_NEW_OBSERVABILITY_STACK, which the RHOAI v3
+	# nightly sets). All three are mirrored by the dependent-operators imageset.
+	if [[ "${ENABLE_OBSERVABILITY_STACK:-false}" == "true" ]]; then
+		_install_op_with_repair cluster-observability-operator
+		_install_op_with_repair opentelemetry-operator
+		_install_op_with_repair tempo-operator
+	fi
 	_install_op_with_repair custom-metrics-autoscaler
 	_install_op_with_repair rhods-operator "${RHOAI_UPDATE_CHANNEL}" "${_catalog_source}"
 	./create-dsc.sh

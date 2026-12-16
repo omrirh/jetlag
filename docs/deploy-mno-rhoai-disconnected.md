@@ -327,6 +327,7 @@ Re-queries Redfish for current MACs and rewrites `nodes-override.json` before th
 | `--rhoai-catalog-source NAME` | CatalogSource name for RHOAI subscription (default: `rhoai-catalog-dev`). |
 | `--olminstall-repo URL` | Override the `olminstall` Git URL (default: internal GitLab; the repo is public and cloned with `http.sslVerify=false`). |
 | `--add-custom-ca-bundles` | *(step 7d)* Append bastion service CA certs (registry, Minio, PyPI cache, Git cache) to `default-dsci` `spec.trustedCABundle.customCABundle`. Requires RHOAI to be installed (step 7c). |
+| `--enable-observability-stack` | *(step 7c)* Also install `cluster-observability-operator`, `opentelemetry-operator` and `tempo-operator` before RHOAI, matching Jenkins `ENABLE_NEW_OBSERVABILITY_STACK` (set by the RHOAI v3 nightly). Off by default. The Red Hat Build of Agent Sandbox operator (needed by OpenShell) is always installed. |
 | `--cleanup-rhoai` | Runs `olminstall cleanup.sh -t operator` before step 10. Use when redeploying a different RHOAI version on a cluster that already has one installed. |
 | `--skip-image-repair` | Skips the preflight registry blob repair scan (steps 9-10). Use when re-deploying a different RHOAI version on the same cluster. |
 

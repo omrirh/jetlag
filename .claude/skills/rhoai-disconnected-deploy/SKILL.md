@@ -50,7 +50,7 @@ Read this before modifying anything; each group is a semantic unit with its own 
    auto-propagates (olminstall is cloned fresh each run) but the *orchestration sequence*
    does not. Before a new deployment campaign, diff our operator/configure call sequence
    against the groovy's `sh "./..."` lines and port any added/removed/reordered steps
-   (last verified aligned: 2026-07-14, groovy last changed 2026-06-24).
+   (last verified aligned: 2026-12-16 against groovy e8b2cd9, 2026-12-10: added agent-sandbox-operator and the optional observability stack, `--enable-observability-stack`).
 
 ## Canonical command
 

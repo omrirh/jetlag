@@ -58,6 +58,7 @@ ODS_CI_GIT_BRANCH="master"
 ADD_CUSTOM_CA_BUNDLES=false         # --add-custom-ca-bundles
 CLEANUP_RHOAI=false                 # --cleanup-rhoai
 SKIP_IMAGE_REPAIR=false             # --skip-image-repair
+ENABLE_OBSERVABILITY_STACK=false    # --enable-observability-stack
 
 # Well-known bastion paths (fixed for all MNO deployments)
 MNO_DIR="/root/mno"
@@ -100,6 +101,7 @@ while [[ $# -gt 0 ]]; do
 	--add-custom-ca-bundles) ADD_CUSTOM_CA_BUNDLES=true;    shift ;;
 	--cleanup-rhoai)        CLEANUP_RHOAI=true;             shift ;;
 	--skip-image-repair)    SKIP_IMAGE_REPAIR=true;         shift ;;
+	--enable-observability-stack) ENABLE_OBSERVABILITY_STACK=true; shift ;;
 	-h|--help) usage ;;
 	*) die "Unknown argument: $1" ;;
 	esac
